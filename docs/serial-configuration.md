@@ -114,6 +114,29 @@ Mode can be `"usb"` or `"ble"`. Device will restart after mode change.
 {"cmd": "reboot"}
 ```
 
+### Haptic Feedback (DRV2605L)
+```json
+{"cmd": "get_haptic"}
+{"cmd": "set_haptic", "params": {"enabled": true, "motor": "erm", "intensity": 80}}
+{"cmd": "set_haptic", "params": {"events": {"match": "e1,p120,b80:250"}}}
+{"cmd": "haptic_play", "params": {"event": "nomatch"}}
+{"cmd": "haptic_play", "params": {"pattern": "e10,p200,e12"}}
+{"cmd": "haptic_stop"}
+{"cmd": "haptic_reset"}
+```
+
+Events: `boot`, `match`, `nomatch`, `nokbd`, `capture`, `enrolled`, `error`.
+
+Pattern format, up to 8 comma-separated steps (an empty string means no vibration):
+
+| Step | Meaning | Range |
+|------|---------|-------|
+| `eN` | Built-in DRV2605L effect N | 1-123 |
+| `pN` | Pause N ms | 10-3000 |
+| `bS:N` | Custom buzz at S% strength for N ms | S 1-100, N 10-3000 |
+
+`motor` is `erm` (vibration disc / coin motor) or `lra`; `intensity` is 20-100 (%).
+
 ## Example: Enroll a Finger
 
 ```bash

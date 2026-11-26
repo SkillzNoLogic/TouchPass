@@ -28,6 +28,10 @@
 .log-container{background:var(--bgi);border-radius:10px;padding:12px;max-height:120px;overflow-y:auto;font-family:monospace;font-size:11px}.log-entry{padding:4px 0;display:flex;gap:8px}.log-time{color:var(--tm);flex-shrink:0}.log-msg{color:var(--ts)}.log-msg.success{color:var(--ok)}.log-msg.error{color:var(--err)}.log-msg.info{color:var(--ac)}
 .hidden{display:none!important}.text-sm{font-size:12px}.mt-2{margin-top:8px}
 .connect-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:80vh;text-align:center}.connect-screen h1{margin-bottom:16px}.connect-screen p{color:var(--ts);margin-bottom:24px}.connect-screen .btn{min-width:200px}
+.hap-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--bg2);border:1px solid var(--brd);border-radius:12px}.hap-row+.hap-row{margin-top:8px}.hap-info{flex:1;min-width:0}.hap-name{font-size:14px;font-weight:500}.hap-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.hap-chip{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--bgi);color:var(--ts);white-space:nowrap}.hap-chip.e{color:var(--ac)}.hap-chip.b{color:#ffb347}.hap-chip.off{color:var(--tm)}.hap-actions{display:flex;gap:6px;flex-shrink:0}
+.range{width:100%;accent-color:var(--ac)}.hap-label-row{display:flex;justify-content:space-between;align-items:center}.hap-warn{font-size:12px;color:var(--err);background:rgba(255,71,87,.08);border-radius:10px;padding:10px 12px;margin-bottom:16px}
+.step{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:8px}.step+.step{margin-top:6px}.step .form-input{padding:8px 10px;font-size:13px}.step-params{display:flex;gap:6px;align-items:center;min-width:0}.step-params select{min-width:0}.step-params .ms{width:84px;flex-shrink:0}.step-tools{display:flex;gap:2px}.step-tools .icon-btn{width:26px;height:26px;font-size:12px}.step-type{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;text-align:center;padding:6px 0;border-radius:8px;background:var(--bgi)}.step-type.e{color:var(--ac)}.step-type.p{color:var(--ts)}.step-type.b{color:#ffb347}
+.add-row{display:flex;gap:6px;margin-top:10px}.add-row .btn{flex:1;padding:8px 6px}.hap-modal{max-width:460px!important}.hap-modal .modal-body{max-height:60vh;overflow-y:auto}.hap-test-row{display:flex;gap:8px;margin-top:14px}.hap-test-row .btn{flex:1}
 .connection-status{padding:12px;background:var(--bg2);border-radius:10px;margin-bottom:16px;text-align:center;font-size:13px}.connection-status.connected{color:var(--ok)}.connection-status.disconnected{color:var(--err)}
 </style>
 </head>
@@ -122,6 +126,30 @@
     <button class="btn btn-primary btn-block" onclick="saveKeyboardMode()">Save & Reboot</button>
     <p class="text-sm mt-2" style="color:var(--tm)">Changing mode requires reboot</p>
   </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">Haptic Feedback</span><span class="card-badge" id="hapticBadge">--</span></div>
+  <div id="hapticWarn" class="hap-warn hidden"></div>
+  <div class="checkbox-group" style="margin-bottom:16px">
+    <input type="checkbox" class="checkbox" id="hapticEnabled" onchange="saveHapticSettings()">
+    <label class="checkbox-label" for="hapticEnabled">Vibrate on events</label>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Motor Type</label>
+    <select class="form-input" id="hapticMotor" onchange="saveHapticSettings()">
+      <option value="erm">ERM - vibration disc / coin / pager motor</option>
+      <option value="lra">LRA - linear resonant actuator</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <div class="hap-label-row"><label class="form-label">Intensity</label><span class="text-sm" id="hapticIntensityVal" style="color:var(--ac)">100%</span></div>
+    <input type="range" class="range" id="hapticIntensity" min="20" max="100" step="5" value="100"
+      oninput="document.getElementById('hapticIntensityVal').textContent=this.value+'%'" onchange="saveHapticSettings(true)">
+  </div>
+  <label class="form-label">Events</label>
+  <div id="hapticEvents"></div>
+  <button class="btn btn-secondary btn-block" style="margin-top:12px" onclick="resetHaptics()">Reset All to Defaults</button>
 </div>
 
 <div class="card">
@@ -238,6 +266,38 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-primary btn-block" onclick="closeDetectModal()">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="hapticModal">
+  <div class="modal hap-modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Edit Vibration</h3>
+      <p class="modal-subtitle" id="hapticModalSubtitle">--</p>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Start From Preset</label>
+        <select class="form-input" id="hapticPreset" onchange="applyPreset(this.value)"></select>
+      </div>
+      <label class="form-label">Steps <span id="hapticStepCount" style="color:var(--tm)"></span></label>
+      <div id="hapticSteps"></div>
+      <div class="add-row">
+        <button class="btn btn-secondary btn-sm" id="addEffectBtn" onclick="addStep('e')">+ Effect</button>
+        <button class="btn btn-secondary btn-sm" id="addPauseBtn" onclick="addStep('p')">+ Pause</button>
+        <button class="btn btn-secondary btn-sm" id="addBuzzBtn" onclick="addStep('b')">+ Buzz</button>
+      </div>
+      <p class="text-sm mt-2" style="color:var(--tm)">Effect = built-in waveform. Pause = silence. Buzz = constant vibration at a custom strength and length. No steps = no vibration.</p>
+      <div class="hap-test-row">
+        <button class="btn btn-secondary btn-sm" onclick="testEditing()">&#9654; Test</button>
+        <button class="btn btn-secondary btn-sm" onclick="api('haptic_stop')">&#9632; Stop</button>
+        <button class="btn btn-secondary btn-sm" onclick="loadDefaultPattern()">Default</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeHapticModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveHapticPattern()">Save</button>
     </div>
   </div>
 </div>
@@ -408,6 +468,7 @@ async function connectDevice() {
     await refreshStatus();
     await refreshBle();
     await loadSystemInfo();
+    await loadHaptics();
 
     setInterval(refreshStatus, 10000);
     setInterval(refreshBle, 3000);
@@ -835,11 +896,278 @@ async function runDiagnostics() {
     log(`USB: HID=${result.usb.hid}, Serial=${result.usb.serial}, Mode=${result.usb.mode}`);
     log(`Sensor: Connected=${result.sensor.connected}, Library=${result.sensor.library}`);
     log(`Chip: ${result.chip.model}, ${result.chip.cores} cores, ${result.chip.freeHeap} bytes free`);
+    if (result.haptic) {
+      const h = result.haptic;
+      log(`Haptics: ${h.present ? 'DRV2605L found' : 'not detected'}, SDA=GPIO${h.sda}, SCL=GPIO${h.scl}, ${h.motor.toUpperCase()} @ ${h.intensity}%`, h.present ? 'info' : 'error');
+    }
 
     alert('Diagnostics complete - check activity log');
   } catch (err) {
     log(`Diagnostics error: ${err.message}`, 'error');
   }
+}
+
+// ===== Haptic feedback (DRV2605L) =====
+// Pattern format shared with firmware: "e<id>" effect, "p<ms>" pause, "b<strength>:<ms>" buzz, comma separated
+const HAPTIC_EFFECTS = ['',
+  'Strong Click 100%','Strong Click 60%','Strong Click 30%','Sharp Click 100%','Sharp Click 60%','Sharp Click 30%',
+  'Soft Bump 100%','Soft Bump 60%','Soft Bump 30%','Double Click 100%','Double Click 60%','Triple Click 100%',
+  'Soft Fuzz 60%','Strong Buzz 100%','750 ms Alert 100%','1000 ms Alert 100%',
+  'Strong Click 1 100%','Strong Click 2 80%','Strong Click 3 60%','Strong Click 4 30%',
+  'Medium Click 1 100%','Medium Click 2 80%','Medium Click 3 60%',
+  'Sharp Tick 1 100%','Sharp Tick 2 80%','Sharp Tick 3 60%',
+  'Short Double Click Strong 1 100%','Short Double Click Strong 2 80%','Short Double Click Strong 3 60%','Short Double Click Strong 4 30%',
+  'Short Double Click Medium 1 100%','Short Double Click Medium 2 80%','Short Double Click Medium 3 60%',
+  'Short Double Sharp Tick 1 100%','Short Double Sharp Tick 2 80%','Short Double Sharp Tick 3 60%',
+  'Long Double Sharp Click Strong 1 100%','Long Double Sharp Click Strong 2 80%','Long Double Sharp Click Strong 3 60%','Long Double Sharp Click Strong 4 30%',
+  'Long Double Sharp Click Medium 1 100%','Long Double Sharp Click Medium 2 80%','Long Double Sharp Click Medium 3 60%',
+  'Long Double Sharp Tick 1 100%','Long Double Sharp Tick 2 80%','Long Double Sharp Tick 3 60%',
+  'Buzz 1 100%','Buzz 2 80%','Buzz 3 60%','Buzz 4 40%','Buzz 5 20%',
+  'Pulsing Strong 1 100%','Pulsing Strong 2 60%','Pulsing Medium 1 100%','Pulsing Medium 2 60%','Pulsing Sharp 1 100%','Pulsing Sharp 2 60%',
+  'Transition Click 1 100%','Transition Click 2 80%','Transition Click 3 60%','Transition Click 4 40%','Transition Click 5 20%','Transition Click 6 10%',
+  'Transition Hum 1 100%','Transition Hum 2 80%','Transition Hum 3 60%','Transition Hum 4 40%','Transition Hum 5 20%','Transition Hum 6 10%'
+];
+(function addRamps() {
+  // Effects 70-117 are ramps: down/up x 100%/50% range x long/medium/short x smooth/sharp x variant 1/2
+  for (const [dir, range] of [['Down','100 to 0%'],['Up','0 to 100%'],['Down','50 to 0%'],['Up','0 to 50%']])
+    for (const shape of ['Smooth','Sharp'])
+      for (const len of ['Long','Medium','Short'])
+        for (const v of [1,2]) HAPTIC_EFFECTS.push(`Ramp ${dir} ${len} ${shape} ${v} (${range})`);
+  HAPTIC_EFFECTS.push('Long Buzz 100%','Smooth Hum 1 50%','Smooth Hum 2 40%','Smooth Hum 3 30%','Smooth Hum 4 20%','Smooth Hum 5 10%');
+})();
+const HAPTIC_GROUPS = [
+  ['Clicks, bumps & alerts', 1, 16], ['Clicks & ticks', 17, 26], ['Double clicks & ticks', 27, 46],
+  ['Buzz & pulsing', 47, 57], ['Transition clicks & hums', 58, 69], ['Ramps', 70, 117], ['Hums & long buzz', 118, 123]
+];
+const HAPTIC_PRESETS = [
+  ['None (no vibration)', ''],
+  ['Single click', 'e1'], ['Soft bump', 'e7'], ['Sharp tick', 'e24'], ['Double click', 'e10'], ['Triple click', 'e12'],
+  ['Heartbeat', 'e17,p90,e19,p450,e17,p90,e19'], ['Success chime', 'e24,p60,e24,p60,e1'], ['Rising swell', 'e84,p40,e1'],
+  ['Fade out', 'e70'], ['Error buzz', 'e47,p120,e47'], ['Alarm', 'e52,p100,e52,p100,e52'],
+  ['Custom pulse train', 'b100:120,p80,b60:120,p80,b30:120'], ['Long buzz', 'b80:600'], ['Three short, one long', 'b100:80,p80,b100:80,p80,b100:80,p200,b100:400']
+];
+
+let hapticState = null;
+let hapticEditKey = null;
+let hapticEditSteps = [];
+
+function parsePattern(str) {
+  const steps = [];
+  for (const tok of (str || '').split(',').map(t => t.trim()).filter(Boolean)) {
+    const t = tok[0].toLowerCase();
+    if (t === 'e') steps.push({ t, id: parseInt(tok.slice(1)) || 1 });
+    else if (t === 'p') steps.push({ t, ms: parseInt(tok.slice(1)) || 100 });
+    else if (t === 'b') { const [s, ms] = tok.slice(1).split(':'); steps.push({ t, s: parseInt(s) || 50, ms: parseInt(ms) || 100 }); }
+  }
+  return steps;
+}
+
+function formatPattern(steps) {
+  return steps.map(st => st.t === 'e' ? 'e' + st.id : st.t === 'p' ? 'p' + st.ms : 'b' + st.s + ':' + st.ms).join(',');
+}
+
+function clampInt(v, min, max, def) {
+  v = parseInt(v);
+  return isNaN(v) ? def : Math.min(max, Math.max(min, v));
+}
+
+function patternChips(pattern) {
+  const steps = parsePattern(pattern);
+  if (!steps.length) return '<span class="hap-chip off">Off</span>';
+  return steps.map(st => {
+    if (st.t === 'e') return `<span class="hap-chip e" title="Effect ${st.id}">${HAPTIC_EFFECTS[st.id] || 'Effect ' + st.id}</span>`;
+    if (st.t === 'p') return `<span class="hap-chip">${st.ms} ms pause</span>`;
+    return `<span class="hap-chip b">Buzz ${st.s}% · ${st.ms} ms</span>`;
+  }).join('');
+}
+
+async function loadHaptics() {
+  try {
+    hapticState = await api('get_haptic');
+  } catch (e) {
+    document.getElementById('hapticBadge').textContent = 'Unsupported';
+    return;
+  }
+  const h = hapticState;
+  const badge = document.getElementById('hapticBadge');
+  badge.textContent = h.available ? 'DRV2605L' : 'Not detected';
+  badge.style.color = h.available ? 'var(--ok)' : 'var(--err)';
+  const warn = document.getElementById('hapticWarn');
+  warn.classList.toggle('hidden', h.available);
+  warn.innerHTML = `Haptic controller not found on I2C (SDA GPIO${h.sda}, SCL GPIO${h.scl}). Check wiring — settings can still be edited and saved. <a href="#" style="color:var(--ac)" onclick="loadHaptics();return false">Retry</a>`;
+  document.getElementById('hapticEnabled').checked = h.enabled;
+  document.getElementById('hapticMotor').value = h.motor;
+  document.getElementById('hapticIntensity').value = h.intensity;
+  document.getElementById('hapticIntensityVal').textContent = h.intensity + '%';
+
+  document.getElementById('hapticEvents').innerHTML = h.events.map(ev => `
+    <div class="hap-row">
+      <div class="hap-info">
+        <div class="hap-name">${ev.name}</div>
+        <div class="hap-chips">${patternChips(ev.pattern)}</div>
+      </div>
+      <div class="hap-actions">
+        <button class="icon-btn" title="Test" onclick="testHapticEvent('${ev.key}')" ${h.available ? '' : 'disabled'}>&#9654;</button>
+        <button class="icon-btn" title="Edit" onclick="openHapticModal('${ev.key}')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+        </button>
+      </div>
+    </div>`).join('');
+}
+
+async function saveHapticSettings(isIntensity) {
+  const params = {
+    enabled: document.getElementById('hapticEnabled').checked,
+    motor: document.getElementById('hapticMotor').value,
+    intensity: parseInt(document.getElementById('hapticIntensity').value)
+  };
+  try {
+    const r = await api('set_haptic', params);
+    if (r.ok) {
+      log('Haptic settings saved', 'success');
+      // Give a quick feel of the new intensity / motor type
+      if (isIntensity && hapticState && hapticState.available) api('haptic_play', { pattern: 'e1' });
+    } else {
+      log(r.status || 'Failed to save haptics', 'error');
+    }
+  } catch (e) {}
+}
+
+async function testHapticEvent(key) {
+  const r = await api('haptic_play', { event: key });
+  if (!r.ok) log(r.status || 'Test failed', 'error');
+}
+
+async function resetHaptics() {
+  if (!confirm('Reset all vibration patterns and settings to defaults?')) return;
+  const r = await api('haptic_reset');
+  log(r.status || 'Haptics reset', r.ok ? 'success' : 'error');
+  await loadHaptics();
+}
+
+function openHapticModal(key) {
+  const ev = hapticState.events.find(e => e.key === key);
+  if (!ev) return;
+  hapticEditKey = key;
+  hapticEditSteps = parsePattern(ev.pattern);
+  document.getElementById('hapticModalSubtitle').textContent = ev.name;
+  const preset = document.getElementById('hapticPreset');
+  preset.innerHTML = '<option value="">Choose a preset…</option>' +
+    HAPTIC_PRESETS.map((p, i) => `<option value="${i}">${p[0]}</option>`).join('');
+  renderSteps();
+  document.getElementById('hapticModal').classList.add('active');
+}
+
+function closeHapticModal() {
+  document.getElementById('hapticModal').classList.remove('active');
+  hapticEditKey = null;
+}
+
+function applyPreset(i) {
+  if (i === '') return;
+  hapticEditSteps = parsePattern(HAPTIC_PRESETS[i][1]);
+  renderSteps();
+  document.getElementById('hapticPreset').value = '';
+}
+
+function loadDefaultPattern() {
+  const ev = hapticState.events.find(e => e.key === hapticEditKey);
+  if (ev) { hapticEditSteps = parsePattern(ev.default); renderSteps(); }
+}
+
+function effectOptions(selected) {
+  return HAPTIC_GROUPS.map(([label, from, to]) => {
+    let opts = '';
+    for (let id = from; id <= to; id++) {
+      opts += `<option value="${id}" ${id === selected ? 'selected' : ''}>${id} · ${HAPTIC_EFFECTS[id]}</option>`;
+    }
+    return `<optgroup label="${label}">${opts}</optgroup>`;
+  }).join('');
+}
+
+function renderSteps() {
+  const max = (hapticState && hapticState.maxSteps) || 8;
+  const box = document.getElementById('hapticSteps');
+  if (!hapticEditSteps.length) {
+    box.innerHTML = '<div class="empty-state" style="padding:16px">No steps — this event will not vibrate</div>';
+  } else {
+    box.innerHTML = hapticEditSteps.map((st, i) => {
+      let params;
+      if (st.t === 'e') {
+        params = `<select class="form-input" onchange="updateStep(${i},'id',this.value)">${effectOptions(st.id)}</select>`;
+      } else if (st.t === 'p') {
+        params = `<input type="number" class="form-input ms" min="10" max="3000" step="10" value="${st.ms}" onchange="updateStep(${i},'ms',this.value)"><span class="text-sm" style="color:var(--tm)">ms</span>`;
+      } else {
+        params = `<input type="range" class="range" min="1" max="100" value="${st.s}" title="Strength"
+                    oninput="this.nextElementSibling.textContent=this.value+'%'" onchange="updateStep(${i},'s',this.value)">
+                  <span class="text-sm" style="color:#ffb347;width:36px;flex-shrink:0">${st.s}%</span>
+                  <input type="number" class="form-input ms" min="10" max="3000" step="10" value="${st.ms}" title="Duration (ms)" onchange="updateStep(${i},'ms',this.value)">`;
+      }
+      const label = st.t === 'e' ? 'Effect' : st.t === 'p' ? 'Pause' : 'Buzz';
+      return `<div class="step">
+        <div class="step-type ${st.t}">${label}</div>
+        <div class="step-params">${params}</div>
+        <div class="step-tools">
+          <button class="icon-btn" title="Move up" onclick="moveStep(${i},-1)" ${i === 0 ? 'disabled' : ''}>&#9650;</button>
+          <button class="icon-btn" title="Move down" onclick="moveStep(${i},1)" ${i === hapticEditSteps.length - 1 ? 'disabled' : ''}>&#9660;</button>
+          <button class="icon-btn danger" title="Remove" onclick="removeStep(${i})">&#10005;</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  const full = hapticEditSteps.length >= max;
+  ['addEffectBtn', 'addPauseBtn', 'addBuzzBtn'].forEach(id => document.getElementById(id).disabled = full);
+  document.getElementById('hapticStepCount').textContent = `(${hapticEditSteps.length}/${max})`;
+}
+
+function addStep(t) {
+  if (t === 'e') hapticEditSteps.push({ t, id: 1 });
+  else if (t === 'p') hapticEditSteps.push({ t, ms: 100 });
+  else hapticEditSteps.push({ t, s: 80, ms: 200 });
+  renderSteps();
+}
+
+function updateStep(i, field, value) {
+  const st = hapticEditSteps[i];
+  if (field === 'id') st.id = clampInt(value, 1, 123, 1);
+  else if (field === 's') st.s = clampInt(value, 1, 100, 50);
+  else if (field === 'ms') st.ms = clampInt(value, 10, 3000, 100);
+  renderSteps();
+}
+
+function moveStep(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= hapticEditSteps.length) return;
+  [hapticEditSteps[i], hapticEditSteps[j]] = [hapticEditSteps[j], hapticEditSteps[i]];
+  renderSteps();
+}
+
+function removeStep(i) {
+  hapticEditSteps.splice(i, 1);
+  renderSteps();
+}
+
+async function testEditing() {
+  const pattern = formatPattern(hapticEditSteps);
+  if (!pattern) { log('Nothing to play', 'info'); return; }
+  const r = await api('haptic_play', { pattern });
+  if (!r.ok) log(r.status || 'Test failed', 'error');
+}
+
+async function saveHapticPattern() {
+  const pattern = formatPattern(hapticEditSteps);
+  const ev = hapticState.events.find(e => e.key === hapticEditKey);
+  try {
+    const r = await api('set_haptic', { events: { [hapticEditKey]: pattern } });
+    if (r.ok) {
+      log(`Vibration for "${ev.name}" saved`, 'success');
+      closeHapticModal();
+      await loadHaptics();
+    } else {
+      log(r.status || 'Save failed', 'error');
+      alert(r.status || 'Save failed');
+    }
+  } catch (e) {}
 }
 </script>
 </body>

@@ -21,6 +21,11 @@ String getKeyboardModeJson();
 String setKeyboardModeJson(JsonObject params);
 String rebootJson();
 String getDiagnosticsJson();
+String getHapticJson();
+String setHapticJson(JsonObject params);
+String hapticPlayJson(JsonObject params);
+String hapticStopJson();
+String hapticResetJson();
 
 class SerialCommandHandler {
 private:
@@ -89,6 +94,16 @@ private:
             dataJson = rebootJson();
         } else if (strcmp(cmd, "diagnostics") == 0) {
             dataJson = getDiagnosticsJson();
+        } else if (strcmp(cmd, "get_haptic") == 0) {
+            dataJson = getHapticJson();
+        } else if (strcmp(cmd, "set_haptic") == 0) {
+            dataJson = setHapticJson(params);
+        } else if (strcmp(cmd, "haptic_play") == 0) {
+            dataJson = hapticPlayJson(params);
+        } else if (strcmp(cmd, "haptic_stop") == 0) {
+            dataJson = hapticStopJson();
+        } else if (strcmp(cmd, "haptic_reset") == 0) {
+            dataJson = hapticResetJson();
         } else {
             sendError("Unknown command", id);
             return;

@@ -91,6 +91,32 @@ typedef struct {
 #endif
 ```
 
+## Patch 3: BleKeyboard.cpp (ESP32 core 3.x only)
+
+ESP32 Arduino core 3.x changed the BLE API to take Arduino `String` instead of `std::string`, so ESP32-BLE-Keyboard 0.3.2 fails with:
+
+```
+error: cannot convert 'std::string' to 'String'
+error: no matching function for call to 'BLECharacteristic::setValue(std::string&)'
+```
+
+**File location**: `~/Documents/Arduino/libraries/ESP32_BLE_Keyboard/BleKeyboard.cpp`
+
+In `BleKeyboard::begin()` change:
+```cpp
+BLEDevice::init(deviceName);
+...
+hid->manufacturer()->setValue(deviceManufacturer);
+```
+to:
+```cpp
+BLEDevice::init(String(deviceName.c_str()));
+...
+hid->manufacturer()->setValue(String(deviceManufacturer.c_str()));
+```
+
+This patch is needed for both ESP32-S3 and ESP32-C6 builds. (Patches 1 and 2 only matter for ESP32-S3, where USB HID is compiled in.)
+
 ## Include Order
 
 In your sketch, include USBHIDKeyboard first, then BleKeyboard:

@@ -1,9 +1,17 @@
 // TouchPass - Hardware Password Manager
-// ESP32-S3/C6 + R502-A Fingerprint Sensor + USB/BLE Keyboard
+// ESP32-S3/C6 + R502-A Fingerprint Sensor + USB/BLE Keyboard + DRV2605L Haptics
 //
 // Wiring (ESP32-S3):
 //   Fingerprint: VCC->3V3, GND->GND, TXD->D5 (GPIO6), RXD->D4 (GPIO5), VT->3V3
+//   Haptics (Adafruit DRV2605L): VIN->3V3, GND->GND, SDA->D0 (GPIO1), SCL->D1 (GPIO2)
 //   Note: D4/D5 are silkscreen labels on Seeed XIAO ESP32-S3 (actual GPIOs: D4=GPIO5, D5=GPIO6)
+//   The XIAO's default I2C pins (D4/D5) are taken by the fingerprint UART, so I2C uses D0/D1.
+//
+// Wiring (ESP32-C6):
+//   Fingerprint: VCC->3V3, GND->GND, TXD->D7 (GPIO17), RXD->D6 (GPIO16), VT->3V3
+//   Haptics (Adafruit DRV2605L): VIN->3V3, GND->GND, SDA->D0 (GPIO0), SCL->D1 (GPIO1)
+//
+// Haptic motor connects to the DRV2605L's motor + / - terminals. Leave IN/TRIG unconnected.
 //
 // IMPORTANT: Upload with correct Arduino CLI flags for Web Serial API compatibility:
 //   --fqbn esp32:esp32:XIAO_ESP32S3:USBMode=default,CDCOnBoot=default
@@ -17,18 +25,29 @@
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include "SerialCommandHandler.h"
+#include "haptics.h"
 
-#include <USB.h>
-#include <USBHIDKeyboard.h>
+// USB HID keyboard needs native USB-OTG (ESP32-S3). ESP32-C6 is BLE keyboard only.
+#if CONFIG_IDF_TARGET_ESP32S3
+  #define TP_HAS_USB_HID 1
+  #include <USB.h>
+  #include <USBHIDKeyboard.h>
+#else
+  #define TP_HAS_USB_HID 0
+#endif
 #include <BleKeyboard.h>
 
 #if CONFIG_IDF_TARGET_ESP32S3
   #define FP_TX_PIN 5   // D4 - Fingerprint sensor TX (GPIO5)
   #define FP_RX_PIN 6   // D5 - Fingerprint sensor RX (GPIO6)
+  #define HAPTIC_SDA_PIN 1  // D0 - DRV2605L SDA (GPIO1)
+  #define HAPTIC_SCL_PIN 2  // D1 - DRV2605L SCL (GPIO2)
   // Config serial uses UART0 (GPIO43/44) via Serial object when USB CDC On Boot is disabled
 #else
   #define FP_TX_PIN 16
   #define FP_RX_PIN 17
+  #define HAPTIC_SDA_PIN 0  // D0 - DRV2605L SDA (GPIO0)
+  #define HAPTIC_SCL_PIN 1  // D1 - DRV2605L SCL (GPIO1)
 #endif
 
 #define FP_HEADER 0xEF01
@@ -59,7 +78,9 @@ HardwareSerial fpSerial(1);
 SerialCommandHandler cmdHandler;
 
 // Both keyboard types available
+#if TP_HAS_USB_HID
 USBHIDKeyboard usbKeyboard;
+#endif
 BleKeyboard bleKeyboard("TouchPass", "Anthropic", 100);
 bool usbInitialized = false;
 bool bleInitialized = false;
@@ -128,6 +149,7 @@ void typePassword(uint16_t fingerId) {
     String pwd = getFingerPassword(fingerId);
     if (pwd.length() == 0 || !isKeyboardConnected()) return;
 
+#if TP_HAS_USB_HID
     if (useUsb) {
         usbKeyboard.releaseAll();
         delay(50);
@@ -140,7 +162,10 @@ void typePassword(uint16_t fingerId) {
             usbKeyboard.write(KEY_RETURN);
         }
         usbKeyboard.releaseAll();
-    } else {
+        return;
+    }
+#endif
+    {
         bleKeyboard.releaseAll();
         delay(50);
         for (unsigned int i = 0; i < pwd.length(); i++) {
@@ -428,6 +453,7 @@ void processFingerDetection() {
         lastDetectResult = result;
         newDetectionAvailable = true;
         lastStatus = "Unknown finger";
+        hapticsPlayEvent(HAPTIC_NO_MATCH);
         setLED(LED_ON, 0, LED_RED, 0);
         delay(2000);
         setLED(LED_OFF, 0, LED_RED, 0);
@@ -447,6 +473,10 @@ void processFingerDetection() {
         lastStatus = lastDetectedFinger + " detected";
         setLED(LED_ON, 0, LED_GREEN, 0);
 
+        // Haptic confirmation plays in the background while the password is typed
+        bool willType = getFingerPassword(matchId).length() > 0;
+        hapticsPlayEvent(willType && !isKeyboardConnected() ? HAPTIC_NO_KEYBOARD : HAPTIC_MATCH);
+
         typePassword(matchId);
 
         delay(1000);
@@ -460,6 +490,7 @@ void processFingerDetection() {
         lastDetectResult = result;
         newDetectionAvailable = true;
         lastStatus = "Unknown finger";
+        hapticsPlayEvent(HAPTIC_NO_MATCH);
         setLED(LED_ON, 0, LED_RED, 0);
         delay(2000);
         setLED(LED_OFF, 0, LED_RED, 0);
@@ -476,9 +507,11 @@ bool enrollCaptureToBuffer(uint8_t bufferNum) {
         enrollError = "Feature extraction failed";
         enrollState = ENROLL_DONE;
         enrollSuccess = false;
+        hapticsPlayEvent(HAPTIC_ERROR);
         setLED(LED_ON, 0, LED_RED, 0);
         return false;
     }
+    hapticsPlayEvent(HAPTIC_CAPTURE);
     return true;
 }
 
@@ -493,6 +526,7 @@ void processEnrollment() {
         enrollState = ENROLL_DONE;
         enrollSuccess = false;
         enrollError = "Timeout";
+        hapticsPlayEvent(HAPTIC_ERROR);
         setLED(LED_ON, 0, LED_RED, 0);
         return;
     }
@@ -583,6 +617,7 @@ void processEnrollment() {
                 enrollError = "Template merge failed";
                 enrollState = ENROLL_DONE;
                 enrollSuccess = false;
+                hapticsPlayEvent(HAPTIC_ERROR);
                 setLED(LED_ON, 0, LED_RED, 0);
                 return;
             }
@@ -592,6 +627,7 @@ void processEnrollment() {
                 enrollError = "Store failed";
                 enrollState = ENROLL_DONE;
                 enrollSuccess = false;
+                hapticsPlayEvent(HAPTIC_ERROR);
                 setLED(LED_ON, 0, LED_RED, 0);
                 return;
             }
@@ -604,6 +640,7 @@ void processEnrollment() {
             getTemplateCount();
             enrollState = ENROLL_DONE;
             enrollSuccess = true;
+            hapticsPlayEvent(HAPTIC_ENROLLED);
             delay(50);
             setLED(LED_ON, 0, LED_GREEN, 0);
             delay(500);
@@ -847,8 +884,9 @@ String getSystemInfoJson() {
     #else
         json += "ESP32-C6";
     #endif
-    json += "\",\"firmware\":\"TouchPass v1.0\"";
+    json += "\",\"firmware\":\"TouchPass v1.1.0\"";
     json += ",\"freeHeap\":" + String(ESP.getFreeHeap());
+    json += ",\"haptics\":" + String(hapticsAvailable() ? "true" : "false");
     json += "}";
     return json;
 }
@@ -879,7 +917,7 @@ String getKeyboardModeJson() {
 String setKeyboardModeJson(JsonObject params) {
     if (params.containsKey("mode")) {
         String mode = params["mode"].as<String>();
-        bool newUseUsb = (mode == "usb");
+        bool newUseUsb = TP_HAS_USB_HID && (mode == "usb");
         if (newUseUsb != useUsb) {
             useUsb = newUseUsb;
             prefs.begin("settings", false);
@@ -931,6 +969,9 @@ String getDiagnosticsJson() {
     json += ",\"freeHeap\":" + String(ESP.getFreeHeap());
     json += "}";
 
+    // Haptic controller info
+    json += ",\"haptic\":" + hapticDiagnosticsJson();
+
     json += "}";
     return json;
 }
@@ -938,9 +979,10 @@ String getDiagnosticsJson() {
 void setup() {
     // Load keyboard mode preference (default to BLE for ESP32-S3)
     prefs.begin("settings", true);
-    useUsb = prefs.getBool("useUsb", false);
+    useUsb = TP_HAS_USB_HID && prefs.getBool("useUsb", false);
     prefs.end();
 
+#if TP_HAS_USB_HID
     // Initialize USB subsystem (required for both USB HID and Serial CDC)
     USB.begin();
     delay(100);
@@ -950,7 +992,9 @@ void setup() {
         usbKeyboard.begin();
         delay(500);
         usbInitialized = true;
-    } else {
+    } else
+#endif
+    {
         bleKeyboard.begin();
         bleInitialized = true;
     }
@@ -976,6 +1020,10 @@ void setup() {
     } else {
         setLED(LED_ON, 0, LED_RED, 0);
     }
+
+    // Haptic motor controller (optional - firmware works without it)
+    hapticsBegin(HAPTIC_SDA_PIN, HAPTIC_SCL_PIN);
+    hapticsPlayEvent(HAPTIC_BOOT);
 }
 
 void loop() {
